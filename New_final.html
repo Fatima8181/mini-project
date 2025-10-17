@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Safe Proxy — Requests Auto Demo for University system</title>
+<style>
+:root{ --sidebarW:300px; --gap:20px; --headerH:96px; }
+
+body{
+  margin:0; background:#f6fbf6; color:#0b1f12; font:16px/1.5 'Segoe UI',system-ui,Arial;
+  padding-top: calc(var(--headerH) + 16px);
+  padding-right: calc(var(--sidebarW) + var(--gap) + 10px);
+}
+
+/* Header */
+header{
+  position:fixed; top:0; left:0; width:100%; z-index:100;
+  display:flex; align-items:center; gap:20px;
+  padding:16px 30px;
+  padding-right: calc(30px + var(--sidebarW) + var(--gap));
+  box-sizing:border-box;
+  background:#fff; border-bottom:2px solid #e7f4ea;
+  box-shadow:0 4px 10px rgba(0,0,0,.05);
+}
+.brand{ display:flex; align-items:center; gap:16px; }
+#nbuLogo{ height:60px; object-fit:contain; display:block; transition:transform .3s ease; }
+#nbuLogo:hover{ transform:scale(1.06); }
+.brand h1{
+  white-space:nowrap; font-size:22px; margin:0; line-height:1.4; color:#004d2a; font-weight:900;
+  text-transform:uppercase; letter-spacing:.5px; border-left:3px solid #00723e; padding-left:12px;
+}
+
+/* Buttons */
+button.main{ border:0; border-radius:10px; padding:8px 14px; font-weight:800; cursor:pointer }
+.primary{ background:#00723e; color:#fff; box-shadow:0 6px 14px rgba(0,114,62,.18) }
+.secondary{ background:#e7f4ea; color:#004d2a }
+.ghost{ background:transparent; border:2px dashed #00723e; color:#00723e }
+
+/* Approver checkbox (r10,r11,r12) */
+#approverBox{ display:none; align-items:center; gap:8px; font-weight:800; color:#004d2a; margin-left:12px; white-space:nowrap; }
+#approverBox.show{ display:flex; animation:fadeIn .2s ease; }
+@keyframes fadeIn{ from{opacity:0; transform:translateY(-3px)} to{opacity:1; transform:none} }
+
+.hint{ margin:10px 20px; color:#556c57 }
+
+/* Hint during r10,r11,r12 */
+.comment{ display:none; background:#e7f4ea; color:#004d2a; border:2px dashed #00723e;
+  font-weight:700; padding:10px 16px; border-radius:10px; width:max-content; margin:10px auto; }
+.comment.show{ display:block; animation:fadeIn .4s ease; }
+
+/* Sidebar */
+.req-section{
+  position:fixed; right:var(--gap); top:calc(var(--headerH) + 20px); width:var(--sidebarW);
+  background:#fff; border-radius:14px; box-shadow:0 6px 14px rgba(0,0,0,.08);
+  padding:12px 14px; z-index:10; max-height:calc(100vh - (var(--headerH) + 40px));
+  display:flex; flex-direction:column;
+}
+.req-title{ font-weight:900; color:#004d2a; margin:0 0 10px; text-align:center; }
+.reqbar{ display:flex; flex-direction:column; gap:8px; overflow:auto; padding-right:4px; }
+.req-btn{
+  width:100%; text-align:left; border:1.5px solid rgba(0,114,62,.25); background:#fff; color:#004d2a;
+  padding:8px 10px; border-radius:12px; cursor:pointer; font-weight:700; font-size:13px;
+  box-shadow:0 4px 10px rgba(0,0,0,.04);
+  transition:.15s transform ease, .15s box-shadow ease, .15s background ease;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+}
+.req-btn:hover{ transform:translateY(-1px); box-shadow:0 6px 14px rgba(0,0,0,.08) }
+.req-btn.active{ background:#00723e; color:#fff; border-color:transparent }
+.req-num{
+  display:inline-grid; place-items:center; width:18px; height:18px; border-radius:50%; margin-right:6px; font-size:12px;
+  background:rgba(0,114,62,.12); color:#004d2a; font-weight:800;
+}
+.req-btn.active .req-num{ background:rgba(255,255,255,.25); color:#fff }
+
+/* Canvas */
+.canvas{ position:relative; height:640px; background:#fff; margin:16px auto 28px; width:1080px;
+  border-radius:16px; box-shadow:0 14px 36px rgba(0,0,0,.08); overflow:hidden }
+.node{ position:absolute; text-align:center; border-radius:12px; padding:12px 16px; min-width:160px;
+  box-shadow:0 8px 22px rgba(0,0,0,.08); font-weight:700; border:1.5px solid rgba(0,114,62,.12) }
+#proxy{ background:#c3efd1; top:290px; left:450px; border-color:#00723e }
+#acl{ background:#fff6d8; top:170px; left:450px }
+#approvers{ background:#e8ffe9; top:70px; left:450px }
+#student{ background:#eef8f0; top:160px; left:830px }
+#staff{ background:#eef8f0; top:240px; left:830px }
+#banner{ background:#eef8f0; top:320px; left:830px }
+#finance{ background:#eef8f0; top:400px; left:830px }
+#library{ background:#eef8f0; top:480px; left:830px }
+#logging{ background:#fff6d8; top:430px; left:450px }
+
+svg{ position:absolute; inset:0 }
+.edge{ stroke:#7cc6a1; stroke-width:3; fill:none; stroke-linecap:round; opacity:.22 }
+.edge.active{ stroke:#00723e; opacity:1; filter:drop-shadow(0 0 6px rgba(0,114,62,.45)) }
+.edge.dashed{ stroke-dasharray:8 6 }
+.edge.red{ stroke:#b42318; opacity:.28 }
+
+/* Client card */
+#client{
+  position:absolute; top:290px; left:70px;
+  background:#e9f8ee;
+  text-align:left;
+  min-width:280px; max-width:340px;
+  padding:14px 16px; border-radius:12px;
+  border:1.5px solid rgba(0,114,62,.12);
+  box-shadow:0 8px 22px rgba(0,0,0,.08);
+}
+.client-top{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+.client-title{ font-weight:900; color:#0b3b24; letter-spacing:.2px }
+.client-name{ font-size:15px; font-weight:900; color:#123a27; margin-bottom:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.client-meta{ display:grid; grid-template-columns: auto 1fr; gap:6px 10px; }
+.meta-key{ font-weight:900; color:#0b3b24; font-size:12px; }
+.meta-val{ font-weight:800; color:#134a30; font-size:12px; }
+.pill-red{ display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:800;
+  background:#ffeaea; border:1px solid #ffb8b8; color:#8e1a1a; margin-left:8px; }
+#client.deny{ background:#fff1f1; border-color:#ffb8b8; box-shadow:0 8px 22px rgba(180,35,24,.08); }
+
+/* ACL Panel — pinned top-right so it never overlaps the graph */
+#aclPanel{
+  position:absolute; top:18px; right:18px; left:auto;
+  background:#ffffff; border:2px dashed #d5eadb; border-radius:12px;
+  padding:10px 12px; font-size:12px; color:#1a3b2a; display:none;
+  box-shadow:0 8px 22px rgba(0,0,0,.05); z-index:5;
+}
+#aclPanel.show{ display:block; }
+#aclPanel h4{ margin:0 0 8px; font-size:13px; color:#0d3c26; }
+#aclPanel ul{ margin:0; padding-left:18px; }
+#aclPanel li{ margin:2px 0; }
+
+.caption{ position:absolute; left:50%; bottom:18px; transform:translateX(-50%);
+  background:#0e2a18; color:#fff; padding:10px 16px; border-radius:12px; font-weight:700; letter-spacing:.2px;
+  box-shadow:0 12px 28px rgba(0,0,0,.25); max-width:92% }
+.status{ position:absolute; right:18px; bottom:18px; display:flex; gap:10px; align-items:center;
+  background:#f3f7f3; border:1px solid #e7f4ea; padding:8px 12px; border-radius:10px }
+.badge{ padding:4px 8px; border-radius:8px; font-size:12px; font-weight:800; color:#fff }
+.low{ background:#0f7a3a } .moderate{ background:#d6a800; color:#000 } .high{ background:#b42318 }
+
+@media (max-width:1100px){ .canvas{ width:95% } }
+header .controls{ position: fixed; top: 14px; right: 20px; left: auto; margin:0; padding:0; z-index:200; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+</style>
+</head>
+<body>
+  <!-- صوت خفيف -->
+  <audio id="nextSound" preload="auto" playsinline>
+    <source src="woosh.mp3" type="audio/mpeg">
+    <source src="woosh.ogg" type="audio/ogg">
+  </audio>
+
+  <header>
+    <div class="brand">
+      <img id="nbuLogo" src="Logo.png" alt="Northern Borders University Logo" />
+      <h1>SAFE PROXY — REQUESTS AUTO DEMO FOR UNIVERSITY SYSTEM</h1>
+    </div>
+    <div class="controls">
+      <button id="start" class="primary main">Start</button>
+      <button id="stop" class="secondary main">Stop</button>
+      <button id="restart" class="ghost main">Restart</button>
+      <label id="approverBox">
+        <input type="checkbox" id="samiPresent" />
+        Sami present
+      </label>
+    </div>
+  </header>
+
+  <div class="req-section">
+    <h3 class="req-title">Requests list:</h3>
+    <div class="reqbar" id="reqBar" title="Click a request to play it"></div>
+  </div>
+
+  <div class="hint">Press <b>Start</b> to play all requests.</div>
+
+  <div id="commentBox" class="comment">
+    💡 <b>Hint:</b> For <b>R10, R11 &amp; R12</b> the two-person rule applies — check <b>"Sami present"</b> to allow the action.
+  </div>
+
+  <div class="canvas" id="stage">
+    <svg id="flow" viewBox="0 0 1080 640" preserveAspectRatio="none">
+      <!-- edges -->
+      <path id="p_client_proxy" class="edge" d="M230 330 C 330 270, 380 270, 540 310" />
+      <path id="p_proxy_acl" class="edge dashed" d="M540 310 C 560 260, 560 230, 540 210" />
+      <path id="p_acl_approvers" class="edge dashed" d="M540 190 C 540 140, 540 110, 540 95" />
+      <path id="p_approvers_to_proxy" class="edge dashed" d="M540 95 C 540 120, 540 180, 540 310" />
+      <path id="p_proxy_student" class="edge" d="M540 310 C 710 220, 770 200, 900 180" />
+      <path id="p_proxy_staff"   class="edge" d="M540 310 C 710 250, 770 240, 900 240" />
+      <path id="p_proxy_banner"  class="edge" d="M540 310 C 710 300, 770 310, 900 320" />
+      <path id="p_proxy_finance" class="edge" d="M540 310 C 710 360, 770 380, 900 400" />
+      <path id="p_proxy_library" class="edge" d="M540 310 C 710 420, 770 450, 900 480" />
+      <path id="p_proxy_logging" class="edge dashed" d="M540 310 C 560 360, 560 390, 540 440" />
+      <!-- direct-bypass رفض -->
+      <path id="p_direct_illegal" class="edge red" d="M230 330 C 480 250, 700 210, 900 230" />
+      <path id="p_bounce_back" class="edge red" d="M900 230 C 770 250, 650 280, 540 310" />
+      <!-- رفض بعد ACL (ACL → Proxy) -->
+      <path id="p_acl_to_proxy" class="edge red" d="M540 210 C 540 250, 540 280, 540 310" />
+      <!-- بروكسي → كلاينت -->
+      <path id="p_proxy_to_client" class="edge red" d="M540 310 C 420 300, 320 320, 230 330" />
+
+      <!-- الكرة داخل SVG -->
+      <circle id="ball" r="9" cx="230" cy="330" fill="#00723e"></circle>
+    </svg>
+
+    <!-- Client card -->
+    <div class="node" id="client">
+      <div class="client-top">
+        <span class="client-title">👤 Client</span>
+        <span id="clientStatus" class="pill-red" hidden></span>
+      </div>
+      <div class="client-name" id="clientName">—</div>
+      <div class="client-meta">
+        <span class="meta-key">Request:</span><span class="meta-val" id="clientAction">—</span>
+        <span class="meta-key">Target:</span><span class="meta-val" id="clientTarget">—</span>
+        <span class="meta-key">Type:</span><span class="meta-val" id="clientType">—</span>
+      </div>
+    </div>
+
+    <div class="node" id="proxy">🛡️ Safe Proxy</div>
+    <div class="node" id="acl">📜 ACL</div>
+    <div class="node" id="approvers">👥 Approvers</div>
+    <div class="node" id="student">🎓 Student Info</div>
+    <div class="node" id="staff">🧑‍🏫 Staff Info</div>
+    <div class="node" id="banner"> Banner</div>
+    <div class="node" id="finance">💳 Finance System</div>
+    <div class="node" id="library">📚 Library</div>
+    <div class="node" id="logging">📝 Logging</div>
+
+    <!-- ACL Panel -->
+    <div id="aclPanel">
+      <h4>ACL Evaluation</h4>
+      <ul id="aclList"></ul>
+    </div>
+
+    <div class="caption" id="caption">Press Start to play demo</div>
+    <div class="status">Risk: <span class="badge low" id="risk">—</span></div>
+  </div>
+
+<script>
+// ===== Speeds (slower & smoother) =====
+const SPEED = { 
+  MOVE: 3600,   // move between nodes
+  STEP: 1600,   // wait after each step
+  REQ: 2200     // wait between requests
+};
+
+// ===== Audio (very low) =====
+const nextSound = document.getElementById('nextSound');
+nextSound.muted = false; nextSound.volume = 0.08;
+let soundPrimed = false;
+function primeSound(){ try{ nextSound.load(); }catch{} soundPrimed = true; }
+document.addEventListener('pointerdown', primeSound, { once:true });
+function beepFallback(){ try{ const AC=window.AudioContext||window.webkitAudioContext; const ac=new AC(),o=ac.createOscillator(),g=ac.createGain(); o.type='sine'; o.frequency.value=520; g.gain.setValueAtTime(0.0001,ac.currentTime); g.gain.linearRampToValueAtTime(0.03,ac.currentTime+0.01); g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+0.18); o.connect(g).connect(ac.destination); o.start(); o.stop(ac.currentTime+0.2);}catch(e){} }
+function playWoosh(){ try{ if(!soundPrimed) primeSound(); nextSound.pause(); nextSound.currentTime=0; nextSound.play().catch(beepFallback);}catch(e){} }
+
+// ===== DOM =====
+const ball = document.getElementById('ball');
+const caption=document.getElementById('caption'), riskEl=document.getElementById('risk');
+const reqBar=document.getElementById('reqBar');
+const approverBox=document.getElementById('approverBox'), samiChk=document.getElementById('samiPresent');
+const commentBox=document.getElementById('commentBox');
+
+const clientEl=document.getElementById('client');
+const clientNameEl=document.getElementById('clientName');
+const clientStatusEl=document.getElementById('clientStatus');
+const clientTargetEl=document.getElementById('clientTarget');
+const clientActionEl=document.getElementById('clientAction');
+const clientTypeEl  =document.getElementById('clientType');
+
+const aclPanel = document.getElementById('aclPanel');
+const aclList  = document.getElementById('aclList');
+
+const edges={
+  p_client_proxy:document.getElementById('p_client_proxy'),
+  p_proxy_acl:document.getElementById('p_proxy_acl'),
+  p_acl_approvers:document.getElementById('p_acl_approvers'),
+  p_approvers_to_proxy:document.getElementById('p_approvers_to_proxy'),
+  p_proxy_student:document.getElementById('p_proxy_student'),
+  p_proxy_staff:document.getElementById('p_proxy_staff'),
+  p_proxy_banner:document.getElementById('p_proxy_banner'),
+  p_proxy_finance:document.getElementById('p_proxy_finance'),
+  p_proxy_library:document.getElementById('p_proxy_library'),
+  p_proxy_logging:document.getElementById('p_proxy_logging'),
+  p_direct_illegal:document.getElementById('p_direct_illegal'),
+  p_bounce_back:document.getElementById('p_bounce_back'),
+  p_acl_to_proxy:document.getElementById('p_acl_to_proxy'),
+  p_proxy_to_client:document.getElementById('p_proxy_to_client'),
+};
+const setBall=(x,y)=>{ ball.setAttribute('cx', x); ball.setAttribute('cy', y); };
+const clearHi=()=>Object.values(edges).forEach(p=>p.classList.remove('active'));
+const hi=id=>{ clearHi(); if(edges[id]) edges[id].classList.add('active'); };
+
+// Names
+const requestNames={ r1:'Fatima', r2:'Aseel', r3:'Abdullah', r4:'Hamed', r5:'Revan',
+  r6:'Shouki', r7:'Marwan', r8:'Raseal', r9:'Ohood', r10:'Besan',
+  r11:'Turki', r12:'Rahaf', r13:'Yousef', r14:'Abdulrahman', r15:'Ammar' };
+
+// Models (with action type)
+const requestModels=[
+  {id:'r1',  title:'Read internal file',                risk:'low',      target:'student', type:'read'},
+  {id:'r2',  title:'Access internal dashboard',         risk:'low',      target:'staff',   type:'read'},
+  {id:'r3',  title:'Download policy document',          risk:'low',      target:'banner',  type:'read'},
+  {id:'r4',  title:'Health check ping',                 risk:'low',      target:'student', type:'read'},
+  {id:'r5',  title:'Get user profile info',             risk:'low',      target:'staff',   type:'read'},
+  {id:'r6',  title:'Submit form update',                risk:'moderate', target:'banner',  type:'write'},
+  {id:'r7',  title:'Upload small file',                 risk:'moderate', target:'library', type:'write'},
+  {id:'r8',  title:'Write operation to database',       risk:'moderate', target:'finance', type:'write'},
+  {id:'r9',  title:'Access third-party API',            risk:'moderate', target:'banner',  type:'read'},
+  {id:'r10', title:'Request temporary admin privileges',risk:'high',     target:'staff',   type:'write'},
+  {id:'r11', title:'Modify configuration',              risk:'high',     target:'banner',  type:'write'},
+  {id:'r12', title:'Delete sensitive log records',      risk:'high',     target:'library', type:'delete'},
+  {id:'r13', title:'Access restricted database',        risk:'high',     target:'finance', type:'read'},
+  {id:'r14', title:'Install unverified plugin',         risk:'high',     target:'student', type:'install'},
+  {id:'r15', title:'Direct connection bypassing proxy', risk:'high',     target:'staff',   type:'direct', direct:true},
+];
+
+// Target labels
+const targetNames = { student:'Student Info', staff:'Staff Info', banner:'Banner', finance:'Finance System', library:'Library' };
+
+// ===== Interruptible async control =====
+let rafId = null;
+let sleepId = null;
+function cancelAllAsync() {
+  if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  if (sleepId) { clearTimeout(sleepId); sleepId = null; }
+}
+
+// Logs
+const actionLogs=[]; function recordLog(e){ actionLogs.push(e); console.log('LOG:',e); }
+
+// Geometry helpers (interruptible)
+async function move(id, dur=SPEED.MOVE){
+  return new Promise(res=>{
+    const path = edges[id];
+    if(!path){ console.warn('Missing path:', id); return res(); }
+    const L = path.getTotalLength();
+    let start=null;
+    hi(id);
+
+    function step(ts){
+      if(state.stopped || state.interrupt){ return res(); }
+      if(!start) start=ts;
+      const t=Math.min(1,(ts-start)/dur);
+      const p=path.getPointAtLength(t*L);
+      setBall(p.x,p.y);
+      if(t<1){ rafId=requestAnimationFrame(step); } else { rafId=null; res(); }
+    }
+    rafId=requestAnimationFrame(step);
+  });
+}
+function sleep(ms){
+  return new Promise(res=>{
+    sleepId = setTimeout(()=>{ sleepId=null; res(); }, ms);
+  });
+}
+function setRisk(level){ riskEl.className='badge '+(level||'low'); riskEl.textContent=level?level.toUpperCase():'—'; }
+function updateClientInfo(model, cname){
+  clientNameEl.textContent = cname;
+  clientTargetEl.textContent = targetNames[model.target] || '—';
+  clientActionEl.textContent = model.title;
+  clientTypeEl.textContent   = model.type.toUpperCase();
+}
+function showAclPanel(lines){ aclList.innerHTML = lines.map(li=>`<li>${li}</li>`).join(''); aclPanel.classList.add('show'); }
+function hideAclPanel(){ aclPanel.classList.remove('show'); aclList.innerHTML=''; }
+
+// UI bits
+function toggleApproverBox(show){ approverBox.classList.toggle('show', !!show); if(!show) samiChk.checked=false; }
+function toggleComment(show){ commentBox.classList.toggle('show', !!show); }
+function highlightRequestButtonById(id){ [...reqBar.children].forEach(b=>b.classList.remove('active')); if(!id) return; const btn=document.getElementById('btn-'+id); if(btn) btn.classList.add('active'); }
+const idxOf=id=>requestModels.findIndex(m=>m.id===id);
+
+function buildRequestButtons(){
+  const titles={ r1:'Read file', r2:'Dashboard', r3:'Download doc', r4:'Health check', r5:'Profile',
+    r6:'Submit form', r7:'Upload file', r8:'DB write', r9:'3rd-party API', r10:'Temp admin',
+    r11:'Modify config', r12:'Delete logs', r13:'Restricted DB', r14:'Unverified plugin', r15:'Direct bypass' };
+  for(let i=1;i<=15;i++){
+    const id='r'+i;
+    const btn=document.createElement('button');
+    btn.className='req-btn'; btn.id='btn-'+id; btn.title=titles[id];
+    btn.innerHTML=`<span class="req-num">${i}</span>${titles[id]}`;
+    btn.onclick=async ()=>{
+      // مقاطعة التشغيل الحالي وبدء الطلب المختار فورًا
+      state.interrupt = true;
+      state.stopped   = true;
+      state.playing   = false;
+      cancelAllAsync();
+
+      state.rIndex = idxOf(id);
+      state.sIndex = 0;
+      state.loop   = false;   // تشغيل هذا الطلب فقط
+      state.paused = false;
+
+      hideAclPanel();
+      clearHi();
+
+      state.interrupt = false;
+      await sleep(10);
+      startRun();
+    };
+    reqBar.appendChild(btn);
+  }
+}
+
+/* ==== الخطوات ==== */
+function stepsFor(model, cname){
+  const s  = [];
+  const samiHere  = !!document.getElementById('samiPresent')?.checked;
+  const NEEDS_SAMI = new Set(['r10','r11','r12']);
+
+  // R15 direct bypass — رفض فوري قبل ACL
+  if (model.direct){
+    s.push({path:'p_direct_illegal',  text:`${cname} attempts direct ${model.title} (bypassing Proxy).`, risk:'high'});
+    s.push({path:'p_bounce_back',     text:'Proxy denies: direct path is not allowed.', risk:'high'});
+    s.push({path:'p_proxy_to_client', text:`Message to ${cname}: Denied by Proxy (direct access).`, risk:'high'});
+    s.push({path:'p_proxy_logging',   text:'Proxy denial logged (direct bypass).', risk:'high'});
+    return s;
+  }
+
+  // البداية دائماً: Client → Proxy → ACL
+  s.push({path:'p_client_proxy', text:`${cname} requests: ${model.title} via Safe Proxy.`, risk:model.risk});
+  s.push({path:'p_proxy_acl',    text:'Proxy evaluates Access Control List (ACL).', risk:model.risk, acl:true});
+
+  // R13 unauthorised
+  if (model.id === 'r13'){
+    s.push({path:'p_acl_to_proxy',    text:'ACL result: unauthorised → Proxy denies.', risk:'high', deny:true, aclInfo:['Risk: HIGH','Reason: Not authorised','Action: Deny at Proxy']});
+    s.push({path:'p_proxy_to_client', text:`Message to ${cname}: Denied by Proxy (ACL unauthorised).`, risk:'high'});
+    s.push({path:'p_proxy_logging',   text:'Proxy denial logged (ACL unauthorised).', risk:'high'});
+    return s;
+  }
+  // R14 unverified plugin
+  if (model.id === 'r14'){
+    s.push({path:'p_acl_to_proxy',    text:'Policy prohibits unverified plugin → Proxy denies.', risk:'high', deny:true, aclInfo:['Risk: HIGH','Reason: Unverified plugin','Action: Deny at Proxy']});
+    s.push({path:'p_proxy_to_client', text:`Message to ${cname}: Denied by Proxy — unverified plugin.`, risk:'high'});
+    s.push({path:'p_proxy_logging',   text:'Proxy denial logged (unverified plugin).', risk:'high'});
+    return s;
+  }
+  // R10/R11/R12 بدون سامي → رفض من البروكسي بعد ACL
+  if (NEEDS_SAMI.has(model.id) && !samiHere){
+    s.push({path:'p_acl_to_proxy',    text:'Two-person rule missing → Proxy denies.', risk:'high', deny:true, aclInfo:['Risk: HIGH','Requires: Approvers + Sami','Status: Sami absent','Action: Deny at Proxy']});
+    s.push({path:'p_proxy_to_client', text:`Message to ${cname}: Denied by Proxy — Sami must be present.`, risk:'high'});
+    s.push({path:'p_proxy_logging',   text:'Proxy denial logged (two-person rule).', risk:'high'});
+    return s;
+  }
+
+  // High (ومع سامي في r10/11/12): Approvers → back to Proxy → Target → Logging → Client
+  if (model.risk === 'high'){
+    s.push({path:'p_acl_approvers',   text:'High risk: routed to Approvers for explicit approval.', risk:'high', aclInfo:['Risk: HIGH','Requires: Approvers review','Sami: present','Outcome: escalate to Approvers']});
+    s.push({path:'p_approvers_to_proxy', text:'Approvers approved → back to Proxy.', risk:'high'});
+    s.push({path:'p_proxy_' + model.target, text:'Approved: proxied to target resource.', risk:'high'});
+    s.push({path:'p_proxy_logging',   text:'Action logged.', risk:'high'});
+    s.push({path:'p_proxy_to_client', text:`Message to ${cname}: Completed via Safe Proxy.`, risk:'high'});
+    return s;
+  }
+
+  // Low / Moderate
+  s.push({path:'p_proxy_' + model.target, text:'ACL passed: request forwarded to target resource.', risk:model.risk, aclInfo:['Risk: '+model.risk.toUpperCase(),'Outcome: ACL passed','Approvers: Not required']});
+  s.push({path:'p_proxy_logging',         text:'Action logged for traceability.', risk:model.risk});
+  s.push({path:'p_proxy_to_client',       text:`Message to ${cname}: Completed via Safe Proxy.`, risk:model.risk});
+  return s;
+}
+
+/* ============= Runner with Pause/Resume + Interrupt ============= */
+let state={
+  playing:false,
+  stopped:false,
+  paused:false,
+  interrupt:false,   // يسمح بمقاطعة التشغيل عند اختيار طلب جديد
+  order:[...requestModels],
+  rIndex:0,
+  sIndex:0,
+  loop:true
+};
+
+function resetToStart(){
+  state.playing=false; state.stopped=false; state.paused=false; state.interrupt=false; state.sIndex=0; state.rIndex=0;
+  clearHi(); setRisk(null);
+  const p0=edges.p_client_proxy.getPointAtLength(0); setBall(p0.x,p0.y);
+  clientNameEl.textContent='—'; clientStatusEl.hidden=true; clientEl.classList.remove('deny');
+  clientTargetEl.textContent='—'; clientActionEl.textContent='—'; clientTypeEl.textContent='—';
+  highlightRequestButtonById(null);
+  toggleApproverBox(false); toggleComment(false);
+  caption.textContent='Press Start to play.';
+  hideAclPanel();
+}
+function stopNow(){
+  state.stopped = true;
+  state.playing = false;
+  state.paused  = true;   // وقفة مؤقتة
+  cancelAllAsync();
+  caption.textContent = 'Paused — press Start to continue.';
+}
+
+async function startRun(){
+  if(state.playing) return;
+  state.stopped=false; 
+  state.playing=true;
+
+  while(!state.stopped){
+    for(; state.rIndex < state.order.length && !state.stopped; state.rIndex++){
+      const model=state.order[state.rIndex];
+      const cname=requestNames[model.id] || 'Unknown';
+
+      // UI: فقط R10/R11/R12 تظهر خيار سامي
+      const needsPairUI = (model.id === 'r10' || model.id === 'r11' || model.id === 'r12');
+      const samiHere = !!document.getElementById('samiPresent')?.checked;
+
+      // status tag
+      const NEEDS_SAMI_IDS=new Set(['r10','r11','r12']);
+      let statusText='';
+      if (model.id === 'r13') statusText='unauthorized';
+      else if (NEEDS_SAMI_IDS.has(model.id) && !samiHere) statusText='needs Sami';
+      clientStatusEl.hidden = !statusText;
+      clientStatusEl.textContent = statusText || '';
+      clientEl.classList.toggle('deny', !!statusText);
+
+      updateClientInfo(model, cname);
+      highlightRequestButtonById(model.id);
+      toggleApproverBox(needsPairUI);
+      toggleComment(needsPairUI);
+
+      const seq=stepsFor(model,cname);
+
+      // منع أي قفز أثناء الرفض
+      const deniedIDs = new Set(['r10','r11','r12','r13','r14']);
+      const deniedFlow =
+        deniedIDs.has(model.id) &&
+        ((model.id==='r10'||model.id==='r11'||model.id==='r12') ? !samiHere : true);
+
+      const ALLOWED_WHEN_DENIED = new Set([
+        'p_client_proxy','p_proxy_acl','p_acl_to_proxy','p_proxy_to_client','p_proxy_logging'
+      ]);
+
+      const filtered = deniedFlow
+        ? seq.filter(step => {
+            if (!step.path) return true;
+            if (ALLOWED_WHEN_DENIED.has(step.path)) return true;
+            if (step.path === 'p_acl_approvers' || step.path === 'p_approvers_to_proxy') return false;
+            if (step.path.startsWith('p_proxy_')) return false;
+            return true;
+          })
+        : seq;
+
+      // تشغيل الخطوات من حيث توقفنا
+      for(; state.sIndex < filtered.length && !state.stopped; state.sIndex++){
+        const step=filtered[state.sIndex];
+        setRisk(step.risk);
+        caption.textContent=`${model.id.toUpperCase()} — ${step.text}`;
+        playWoosh();
+
+        if(step.path==='p_proxy_acl'){
+          showAclPanel([
+            `Client: ${cname}`,
+            `Request: ${model.title}`,
+            `Type: ${model.type.toUpperCase()}`,
+            `Target: ${targetNames[model.target]||model.target}`,
+            `Risk: ${model.risk.toUpperCase()}`
+          ]);
+        }
+        if(step.aclInfo){ showAclPanel(step.aclInfo); }
+
+        if(step.path){
+          await move(step.path, SPEED.MOVE);
+          if (state.stopped || state.interrupt) { state.playing=false; return; }
+          await sleep(250);
+          if (state.stopped || state.interrupt) { state.playing=false; return; }
+          if(step.path==='p_proxy_logging'){
+            const result =
+              model.id === 'r13' ? 'denied by Proxy (ACL unauthorised)' :
+              model.id === 'r14' ? 'denied by Proxy (unverified plugin)' :
+              ((model.id==='r10'||model.id==='r11'||model.id==='r12') && !samiChk.checked) ? 'denied by Proxy (two-person rule)' :
+              'logged';
+            recordLog({ time:new Date().toISOString(), client:cname, requestId:model.id, requestTitle:model.title,
+              type:model.type, target:targetNames[model.target]||model.target, result, note: step.text });
+          }
+        }
+        if(state.stopped || state.interrupt){ state.playing=false; return; }
+        await sleep(SPEED.STEP);
+        if(state.stopped || state.interrupt){ state.playing=false; return; }
+      }
+
+      if(state.stopped || state.interrupt){ state.playing=false; return; }
+      // انتهينا من هذا الطلب
+      state.sIndex=0;
+      hideAclPanel();
+      clearHi();
+      await sleep(250);
+      if(state.rIndex < state.order.length-1 && state.loop){
+        await sleep(SPEED.REQ);
+        if(state.stopped || state.interrupt){ state.playing=false; return; }
+      }
+    }
+    if(state.stopped || !state.loop) break;
+    state.rIndex=0;
+  }
+
+  state.playing=false;
+  state.paused=false; // انتهاء طبيعي
+  if(!state.stopped && state.loop){
+    highlightRequestButtonById(null);
+    toggleApproverBox(false); toggleComment(false);
+    caption.textContent='Loop finished — press Stop to pause';
+    setRisk(null);
+  }
+}
+
+/* Controls */
+document.getElementById('start').onclick = () => {
+  if (state.playing) return;
+  state.stopped = false;
+  state.loop = true;
+  // لو ما هو موقّف مؤقت، ابدأ من البداية، وإلا كمّل
+  if (!state.paused){
+    state.rIndex = 0;
+    state.sIndex = 0;
+  }
+  state.paused = false;
+  startRun();
+};
+document.getElementById('stop').onclick = () => { stopNow(); };
+document.getElementById('restart').onclick=()=>{
+  state.interrupt = true;
+  cancelAllAsync();
+
+  state.order=[...requestModels]; 
+  state.rIndex=0; 
+  state.sIndex=0; 
+  state.loop=true;
+  state.paused=false;
+  state.stopped=false;
+  state.playing=false;
+  state.interrupt=false;
+
+  const p0=edges.p_client_proxy.getPointAtLength(0); setBall(p0.x,p0.y);
+  hideAclPanel(); clearHi();
+
+  startRun();
+};
+
+/* Init */
+function buildRequestButtonsInit(){
+  buildRequestButtons();
+  resetToStart();
+}
+buildRequestButtonsInit();
+
+/* sync header var */
+(function syncHeaderHeight(){
+  const root=document.documentElement, hdr=document.querySelector('header');
+  function update(){ if(!hdr) return; root.style.setProperty('--headerH', (hdr.offsetHeight||96)+'px'); }
+  window.addEventListener('load',update); window.addEventListener('resize',update);
+  const ro=new ResizeObserver(update); if(hdr) ro.observe(hdr);
+})();
+</script>
+</body>
+</html>
